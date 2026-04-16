@@ -208,6 +208,12 @@ namespace СableSchedule
 
                         system.SelectPanel(panel);
 
+                        // Устанавливаем смещение траектории цепи (конвертируем мм → футы)
+                        double heightFeet = heightMm / 304.8;
+                        Parameter pathOffset = system.get_Parameter(BuiltInParameter.RBS_ELEC_CIRCUIT_PATH_OFFSET);
+                        if (pathOffset != null && !pathOffset.IsReadOnly)
+                            pathOffset.Set(heightFeet);
+
                         // Записываем имя цепи в формате "МаркаПанели/МаркаНагрузки"
                         string panelMark = panel.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "Без_марки_панели";
                         string loadMark = load.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "Без_марки_нагрузки";
