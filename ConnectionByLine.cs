@@ -19,6 +19,15 @@ namespace СableSchedule
 
             try
             {
+                // Сохраняем предварительно выделенные приборы до выбора линии,
+                // так как PickObject сбросит текущее выделение
+                List<ElementId> preSelectedIds = uidoc.Selection.GetElementIds()
+                    .Select(id => doc.GetElement(id))
+                    .Where(e => e.Category?.Id.Value == (int)BuiltInCategory.OST_ElectricalEquipment
+                                && !e.Document.IsLinked)
+                    .Select(e => e.Id)
+                    .ToList();
+
                 ISelectionFilter curveFilter = new CurveElementSelectionFilter();
                 Reference pickedRef = uidoc.Selection.PickObject(ObjectType.Element, curveFilter,
                     "Выберите линию (Detail или Model)");
@@ -84,11 +93,19 @@ namespace СableSchedule
                     }
                 }
 
-                TaskDialog.Show("Выбор элементов", "Внимание! Выберите приборы для подключения, затем подтвердите выбор");
-
-                IList<Reference> selectedElectricalEquipmentRefs = uidoc.Selection.PickObjects(
-                    ObjectType.Element, new ElectricalEquipmentSelectionFilter(),
-                    "Выберите электрооборудование для подключения");
+                List<ElementId> equipmentIds;
+                if (preSelectedIds.Count > 0)
+                {
+                    equipmentIds = preSelectedIds;
+                }
+                else
+                {
+                    TaskDialog.Show("Выбор элементов", "Выберите приборы для подключения, затем подтвердите выбор");
+                    IList<Reference> refs = uidoc.Selection.PickObjects(
+                        ObjectType.Element, new ElectricalEquipmentSelectionFilter(),
+                        "Выберите электрооборудование для подключения");
+                    equipmentIds = refs.Select(r => r.ElementId).ToList();
+                }
 
                 // Вычисляем накопленное расстояние от начала цепи до начала каждого отрезка
                 var segmentStarts = new List<(Curve curve, double cumulativeDist)>();
@@ -101,9 +118,9 @@ namespace СableSchedule
 
                 // Для каждого прибора определяем позицию вдоль цепи через проекцию центра на ближайший отрезок
                 var devicePositions = new List<(ElementId equipmentId, double chainDist)>();
-                foreach (Reference reference in selectedElectricalEquipmentRefs)
+                foreach (ElementId equipmentId in equipmentIds)
                 {
-                    Element elem = doc.GetElement(reference);
+                    Element elem = doc.GetElement(equipmentId);
                     BoundingBoxXYZ bbox = elem.get_BoundingBox(doc.ActiveView);
                     if (bbox == null) continue;
 
