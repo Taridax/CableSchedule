@@ -159,6 +159,14 @@ namespace СableSchedule
                             return Result.Failed;
                         }
 
+                        // Проверяем, не существует ли уже цепь между этой парой приборов
+                        bool alreadyConnected = new FilteredElementCollector(doc)
+                            .OfClass(typeof(ElectricalSystem))
+                            .Cast<ElectricalSystem>()
+                            .Any(s => s.BaseEquipment?.Id == panel.Id &&
+                                      s.Elements.Cast<Element>().Any(e => e.Id == load.Id));
+                        if (alreadyConnected) continue;
+
                         ElectricalSystem system = ElectricalSystem.Create(loadConnector, ElectricalSystemType.Data);
                         if (system == null)
                         {
