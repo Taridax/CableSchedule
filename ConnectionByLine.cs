@@ -1,4 +1,4 @@
-﻿using Autodesk.Revit.Attributes;
+using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
@@ -19,6 +19,13 @@ namespace СableSchedule
 
             try
             {
+                // Шаг 1. Запрашиваем высоту прокладки у пользователя
+                var dialog = new HeightInputDialog();
+                if (dialog.ShowDialog() != true) return Result.Cancelled;
+                int heightMm = dialog.HeightMm;
+
+                // Шаг 2. Пользователь выбирает один отрезок линии —
+                // начало цепи, от которого будет строиться порядок подключения
                 ISelectionFilter curveFilter = new CurveElementSelectionFilter();
                 Reference pickedRef = uidoc.Selection.PickObject(ObjectType.Element, curveFilter,
                     "Выберите линию (Detail или Model)");
@@ -27,6 +34,11 @@ namespace СableSchedule
                 CurveElement selectedCurveElement = doc.GetElement(pickedRef) as CurveElement;
                 if (selectedCurveElement == null) return Result.Failed;
 
+                // Шаг 3. Строим цепочку связанных отрезков (chainCurves).
+                // Начинаем с выбранного отрезка и идём вперёд, пока есть
+                // соединённые смежные кривые, которые ещё не посещали.
+                // Важно: алгоритм идёт только в одну сторону от выбранного
+                // отрезка, поэтому выбирать нужно первый отрезок в цепи.
                 List<CurveElement> chainCurves = new List<CurveElement> { selectedCurveElement };
                 HashSet<ElementId> visited = new HashSet<ElementId> { selectedCurveElement.Id };
 
@@ -37,6 +49,7 @@ namespace СableSchedule
                 {
                     continueChain = false;
 
+                    // Проверяем оба конца текущего отрезка (0 = начало, 1 = конец)
                     for (int currentEnd = 0; currentEnd <= 1; currentEnd++)
                     {
                         var connectedIds = current.GetAdjoinedCurveElements(currentEnd);
@@ -47,11 +60,15 @@ namespace СableSchedule
                                 Element elem = doc.GetElement(id);
                                 if (elem is CurveElement nextCurve && (nextCurve is DetailCurve || nextCurve is ModelCurve))
                                 {
+                                    // Находим, каким концом следующий отрезок примыкает к текущему
                                     for (int nextEnd = 0; nextEnd <= 1; nextEnd++)
                                     {
                                         var nextConnected = nextCurve.GetAdjoinedCurveElements(nextEnd);
                                         if (nextConnected.Contains(current.Id))
                                         {
+                                            // Если оба отрезка соединены одноимёнными концами
+                                            // (0→0 или 1→1), направление следующего отрезка
+                                            // противоположно нужному — разворачиваем его
                                             if (currentEnd == nextEnd)
                                             {
                                                 using (Transaction tx = new Transaction(doc, "Переориентация кривой"))
@@ -84,69 +101,74 @@ namespace СableSchedule
                     }
                 }
 
-                Dictionary<ElementId, ElementId> arcToElementMap = new Dictionary<ElementId, ElementId>();
-                List<ElementId> ElectricalEquipmentOrdered = new List<ElementId>();
-
+                // Шаг 4. Пользователь выбирает приборы для подключения
                 TaskDialog.Show("Выбор элементов", "Внимание! Выберите приборы для подключения, затем подтвердите выбор");
 
-                IList<Reference> selectedElectricalEquipmentRefs = uidoc.Selection.PickObjects(
+                IList<Reference> refs = uidoc.Selection.PickObjects(
                     ObjectType.Element, new ElectricalEquipmentSelectionFilter(),
                     "Выберите электрооборудование для подключения");
+                List<ElementId> equipmentIds = refs.Select(r => r.ElementId).ToList();
 
-                using (Transaction tx = new Transaction(doc, "Создание дуг для выбранных элементов"))
+                // Шаг 5. Вычисляем накопленное расстояние от начала цепи
+                // до начала каждого отрезка, чтобы потом определять позицию
+                // прибора как единое число вдоль всей цепи
+                var segmentStarts = new List<(Curve curve, double cumulativeDist)>();
+                double cumDist = 0;
+                foreach (CurveElement curveElem in chainCurves)
+                {
+                    segmentStarts.Add((curveElem.GeometryCurve, cumDist));
+                    cumDist += curveElem.GeometryCurve.Length;
+                }
+
+                // Шаг 6. Для каждого прибора определяем его позицию вдоль цепи.
+                // Проецируем центр bounding box прибора на каждый отрезок цепи
+                // и берём отрезок с минимальным перпендикулярным расстоянием.
+                // Итоговая позиция = накопленное расстояние до отрезка +
+                // расстояние от начала отрезка до точки проекции.
+                var devicePositions = new List<(ElementId equipmentId, double chainDist)>();
+                foreach (ElementId equipmentId in equipmentIds)
+                {
+                    Element elem = doc.GetElement(equipmentId);
+                    BoundingBoxXYZ bbox = elem.get_BoundingBox(doc.ActiveView);
+                    if (bbox == null) continue;
+
+                    XYZ center = (bbox.Min + bbox.Max) / 2;
+
+                    double bestPerpDist = double.MaxValue;
+                    double bestChainDist = 0;
+
+                    foreach (var (curve, startDist) in segmentStarts)
+                    {
+                        // Приводим центр к плоскости цепи (Z отрезка),
+                        // чтобы проекция работала корректно в плане
+                        XYZ centerFlat = new XYZ(center.X, center.Y, curve.GetEndPoint(0).Z);
+                        try
+                        {
+                            IntersectionResult proj = curve.Project(centerFlat);
+                            if (proj.Distance < bestPerpDist)
+                            {
+                                bestPerpDist = proj.Distance;
+                                bestChainDist = startDist + curve.GetEndPoint(0).DistanceTo(proj.XYZPoint);
+                            }
+                        }
+                        catch { }
+                    }
+
+                    devicePositions.Add((elem.Id, bestChainDist));
+                }
+
+                // Шаг 7. Сортируем приборы по позиции вдоль цепи —
+                // первый в списке ближайший к началу выбранной линии
+                List<ElementId> ElectricalEquipmentOrdered = devicePositions
+                    .OrderBy(d => d.chainDist)
+                    .Select(d => d.equipmentId)
+                    .ToList();
+
+                // Шаг 8. Создаём электрические цепи между соседними приборами:
+                // каждый прибор[i] становится панелью для прибора[i+1]
+                using (Transaction tx = new Transaction(doc, "Подключение приборов по линии"))
                 {
                     tx.Start();
-
-                    foreach (Reference reference in selectedElectricalEquipmentRefs)
-                    {
-                        Element elem = doc.GetElement(reference);
-                        BoundingBoxXYZ bbox = elem.get_BoundingBox(doc.ActiveView);
-                        if (bbox == null) continue;
-
-                        XYZ center = (bbox.Min + bbox.Max) / 2;
-                        double radius = bbox.Min.DistanceTo(bbox.Max) / 2;
-
-                        Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, center);
-                        Arc arc = Arc.Create(plane, radius, 0, 2 * Math.PI);
-                        DetailCurve detailArc = doc.Create.NewDetailCurve(doc.ActiveView, arc);
-                        arcToElementMap.Add(detailArc.Id, elem.Id);
-                    }
-
-                    Dictionary<ElementId, ElementId> remainingArcs = new Dictionary<ElementId, ElementId>(arcToElementMap);
-
-                    foreach (CurveElement curveElem in chainCurves)
-                    {
-                        Curve chainCurve = curveElem.GeometryCurve;
-                        XYZ startPoint = chainCurve.GetEndPoint(0);
-
-                        var intersections = new List<(ElementId arcId, ElementId equipmentId, XYZ point, double distance)>();
-
-                        foreach (var kvp in remainingArcs)
-                        {
-                            Curve arcCurve = (doc.GetElement(kvp.Key) as CurveElement)?.GeometryCurve;
-                            if (arcCurve == null) continue;
-
-                            arcCurve.Intersect(chainCurve, out IntersectionResultArray results);
-                            if (results != null && results.Size > 0)
-                            {
-                                for (int i = 0; i < results.Size; i++)
-                                {
-                                    XYZ point = results.get_Item(i).XYZPoint;
-                                    double distance = startPoint.DistanceTo(point);
-                                    intersections.Add((kvp.Key, kvp.Value, point, distance));
-                                }
-                            }
-                        }
-
-                        foreach (var item in intersections.OrderBy(i => i.distance))
-                        {
-                            if (!ElectricalEquipmentOrdered.Contains(item.equipmentId))
-                            {
-                                ElectricalEquipmentOrdered.Add(item.equipmentId);
-                                remainingArcs.Remove(item.arcId);
-                            }
-                        }
-                    }
 
                     IList<FamilyInstance> equipmentInstances = ElectricalEquipmentOrdered
                         .Select(id => doc.GetElement(id) as FamilyInstance)
@@ -157,6 +179,7 @@ namespace СableSchedule
                         FamilyInstance panel = equipmentInstances[i];
                         FamilyInstance load = equipmentInstances[i + 1];
 
+                        // Ищем электрический коннектор типа End на нагрузке
                         Connector loadConnector = load.MEPModel?.ConnectorManager?.Connectors
                             .Cast<Connector>()
                             .FirstOrDefault(c => c.Domain == Domain.DomainElectrical && c.ConnectorType == ConnectorType.End);
@@ -167,6 +190,15 @@ namespace СableSchedule
                             return Result.Failed;
                         }
 
+                        // Пропускаем пару если цепь между ними уже существует
+                        bool alreadyConnected = new FilteredElementCollector(doc)
+                            .OfClass(typeof(ElectricalSystem))
+                            .Cast<ElectricalSystem>()
+                            .Any(s => s.BaseEquipment?.Id == panel.Id &&
+                                      s.Elements.Cast<Element>().Any(e => e.Id == load.Id));
+                        if (alreadyConnected) continue;
+
+                        // Создаём цепь от коннектора нагрузки и назначаем панель
                         ElectricalSystem system = ElectricalSystem.Create(loadConnector, ElectricalSystemType.Data);
                         if (system == null)
                         {
@@ -176,22 +208,14 @@ namespace СableSchedule
 
                         system.SelectPanel(panel);
 
-                        // Получение параметров "Марка" у панели и нагрузки
+                        // Записываем имя цепи в формате "МаркаПанели/МаркаНагрузки"
                         string panelMark = panel.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "Без_марки_панели";
                         string loadMark = load.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "Без_марки_нагрузки";
-
-                        // Формируем строку и записываем в параметр "Имя нагрузки"
                         string loadName = $"{panelMark}/{loadMark}";
+
                         Parameter loadNameParam = system.get_Parameter(BuiltInParameter.RBS_ELEC_CIRCUIT_NAME);
                         if (loadNameParam != null && !loadNameParam.IsReadOnly)
                             loadNameParam.Set(loadName);
-                    }
-
-
-                    foreach (ElementId arcId in arcToElementMap.Keys.ToList())
-                    {
-                        try { if (doc.GetElement(arcId) != null) doc.Delete(arcId); }
-                        catch { }
                     }
 
                     tx.Commit();
@@ -211,12 +235,14 @@ namespace СableSchedule
             }
         }
 
+        // Фильтр выбора: только Detail Line и Model Line
         public class CurveElementSelectionFilter : ISelectionFilter
         {
             public bool AllowElement(Element elem) => (elem is DetailCurve || elem is ModelCurve);
             public bool AllowReference(Reference reference, XYZ position) => true;
         }
 
+        // Фильтр выбора: только ElectricalEquipment из текущего документа (не из связанных)
         private class ElectricalEquipmentSelectionFilter : ISelectionFilter
         {
             public bool AllowElement(Element elem) =>
