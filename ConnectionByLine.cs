@@ -19,6 +19,10 @@ namespace СableSchedule
 
             try
             {
+                var dialog = new HeightInputDialog();
+                if (dialog.ShowDialog() != true) return Result.Cancelled;
+                int heightMm = dialog.HeightMm;
+
                 ISelectionFilter curveFilter = new CurveElementSelectionFilter();
                 Reference pickedRef = uidoc.Selection.PickObject(ObjectType.Element, curveFilter,
                     "Выберите линию (Detail или Model)");
