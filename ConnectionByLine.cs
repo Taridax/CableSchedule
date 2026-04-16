@@ -84,69 +84,61 @@ namespace СableSchedule
                     }
                 }
 
-                Dictionary<ElementId, ElementId> arcToElementMap = new Dictionary<ElementId, ElementId>();
-                List<ElementId> ElectricalEquipmentOrdered = new List<ElementId>();
-
                 TaskDialog.Show("Выбор элементов", "Внимание! Выберите приборы для подключения, затем подтвердите выбор");
 
                 IList<Reference> selectedElectricalEquipmentRefs = uidoc.Selection.PickObjects(
                     ObjectType.Element, new ElectricalEquipmentSelectionFilter(),
                     "Выберите электрооборудование для подключения");
 
-                using (Transaction tx = new Transaction(doc, "Создание дуг для выбранных элементов"))
+                // Вычисляем накопленное расстояние от начала цепи до начала каждого отрезка
+                var segmentStarts = new List<(Curve curve, double cumulativeDist)>();
+                double cumDist = 0;
+                foreach (CurveElement curveElem in chainCurves)
+                {
+                    segmentStarts.Add((curveElem.GeometryCurve, cumDist));
+                    cumDist += curveElem.GeometryCurve.Length;
+                }
+
+                // Для каждого прибора определяем позицию вдоль цепи через проекцию центра на ближайший отрезок
+                var devicePositions = new List<(ElementId equipmentId, double chainDist)>();
+                foreach (Reference reference in selectedElectricalEquipmentRefs)
+                {
+                    Element elem = doc.GetElement(reference);
+                    BoundingBoxXYZ bbox = elem.get_BoundingBox(doc.ActiveView);
+                    if (bbox == null) continue;
+
+                    XYZ center = (bbox.Min + bbox.Max) / 2;
+
+                    double bestPerpDist = double.MaxValue;
+                    double bestChainDist = 0;
+
+                    foreach (var (curve, startDist) in segmentStarts)
+                    {
+                        // Проецируем центр прибора на плоскость цепи (игнорируем Z)
+                        XYZ centerFlat = new XYZ(center.X, center.Y, curve.GetEndPoint(0).Z);
+                        try
+                        {
+                            IntersectionResult proj = curve.Project(centerFlat);
+                            if (proj.Distance < bestPerpDist)
+                            {
+                                bestPerpDist = proj.Distance;
+                                bestChainDist = startDist + curve.GetEndPoint(0).DistanceTo(proj.XYZPoint);
+                            }
+                        }
+                        catch { }
+                    }
+
+                    devicePositions.Add((elem.Id, bestChainDist));
+                }
+
+                List<ElementId> ElectricalEquipmentOrdered = devicePositions
+                    .OrderBy(d => d.chainDist)
+                    .Select(d => d.equipmentId)
+                    .ToList();
+
+                using (Transaction tx = new Transaction(doc, "Подключение приборов по линии"))
                 {
                     tx.Start();
-
-                    foreach (Reference reference in selectedElectricalEquipmentRefs)
-                    {
-                        Element elem = doc.GetElement(reference);
-                        BoundingBoxXYZ bbox = elem.get_BoundingBox(doc.ActiveView);
-                        if (bbox == null) continue;
-
-                        XYZ center = (bbox.Min + bbox.Max) / 2;
-                        double radius = bbox.Min.DistanceTo(bbox.Max) / 2;
-
-                        Plane plane = Plane.CreateByNormalAndOrigin(XYZ.BasisZ, center);
-                        Arc arc = Arc.Create(plane, radius, 0, 2 * Math.PI);
-                        DetailCurve detailArc = doc.Create.NewDetailCurve(doc.ActiveView, arc);
-                        arcToElementMap.Add(detailArc.Id, elem.Id);
-                    }
-
-                    Dictionary<ElementId, ElementId> remainingArcs = new Dictionary<ElementId, ElementId>(arcToElementMap);
-
-                    foreach (CurveElement curveElem in chainCurves)
-                    {
-                        Curve chainCurve = curveElem.GeometryCurve;
-                        XYZ startPoint = chainCurve.GetEndPoint(0);
-
-                        var intersections = new List<(ElementId arcId, ElementId equipmentId, XYZ point, double distance)>();
-
-                        foreach (var kvp in remainingArcs)
-                        {
-                            Curve arcCurve = (doc.GetElement(kvp.Key) as CurveElement)?.GeometryCurve;
-                            if (arcCurve == null) continue;
-
-                            arcCurve.Intersect(chainCurve, out IntersectionResultArray results);
-                            if (results != null && results.Size > 0)
-                            {
-                                for (int i = 0; i < results.Size; i++)
-                                {
-                                    XYZ point = results.get_Item(i).XYZPoint;
-                                    double distance = startPoint.DistanceTo(point);
-                                    intersections.Add((kvp.Key, kvp.Value, point, distance));
-                                }
-                            }
-                        }
-
-                        foreach (var item in intersections.OrderBy(i => i.distance))
-                        {
-                            if (!ElectricalEquipmentOrdered.Contains(item.equipmentId))
-                            {
-                                ElectricalEquipmentOrdered.Add(item.equipmentId);
-                                remainingArcs.Remove(item.arcId);
-                            }
-                        }
-                    }
 
                     IList<FamilyInstance> equipmentInstances = ElectricalEquipmentOrdered
                         .Select(id => doc.GetElement(id) as FamilyInstance)
@@ -187,12 +179,6 @@ namespace СableSchedule
                             loadNameParam.Set(loadName);
                     }
 
-
-                    foreach (ElementId arcId in arcToElementMap.Keys.ToList())
-                    {
-                        try { if (doc.GetElement(arcId) != null) doc.Delete(arcId); }
-                        catch { }
-                    }
 
                     tx.Commit();
                 }
