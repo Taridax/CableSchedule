@@ -11,7 +11,7 @@ namespace СableSchedule
 
         public int HeightMm { get; private set; }
 
-        public HeightInputDialog()
+        public HeightInputDialog(int currentHeightMm = 0)
         {
             Title = "Высота прокладки";
             Width = 280;
@@ -31,7 +31,7 @@ namespace СableSchedule
             {
                 Margin = new Thickness(0, 0, 0, 12),
                 Padding = new Thickness(4),
-                Text = "0"
+                Text = currentHeightMm.ToString()
             };
             _textBox.Loaded += (s, e) =>
             {

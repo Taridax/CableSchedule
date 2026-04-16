@@ -19,8 +19,11 @@ namespace СableSchedule
 
             try
             {
-                // Шаг 1. Запрашиваем высоту прокладки у пользователя
-                var dialog = new HeightInputDialog();
+                // Шаг 1. Запрашиваем высоту прокладки у пользователя.
+                // Текущее значение из настроек проекта показывается как начальное.
+                ElectricalSetting electricalSettings = ElectricalSetting.GetElectricalSettings(doc);
+                int currentHeightMm = (int)Math.Round(electricalSettings.CircuitPathOffset * 304.8);
+                var dialog = new HeightInputDialog(currentHeightMm);
                 if (dialog.ShowDialog() != true) return Result.Cancelled;
                 int heightMm = dialog.HeightMm;
 
@@ -172,7 +175,6 @@ namespace СableSchedule
 
                     // Устанавливаем глобальное смещение траектории цепи в настройках проекта.
                     // Новые ElectricalSystem наследуют это значение автоматически.
-                    ElectricalSetting electricalSettings = ElectricalSetting.GetElectricalSettings(doc);
                     electricalSettings.CircuitPathOffset = heightMm / 304.8;
 
                     IList<FamilyInstance> equipmentInstances = ElectricalEquipmentOrdered
