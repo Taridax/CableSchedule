@@ -195,13 +195,16 @@ namespace СableSchedule
                             return Result.Failed;
                         }
 
-                        // Пропускаем пару если цепь между ними уже существует
-                        bool alreadyConnected = new FilteredElementCollector(doc)
+                        // Удаляем существующие цепи между этой парой перед созданием новой
+                        var existingSystems = new FilteredElementCollector(doc)
                             .OfClass(typeof(ElectricalSystem))
                             .Cast<ElectricalSystem>()
-                            .Any(s => s.BaseEquipment?.Id == panel.Id &&
-                                      s.Elements.Cast<Element>().Any(e => e.Id == load.Id));
-                        if (alreadyConnected) continue;
+                            .Where(s => s.BaseEquipment?.Id == panel.Id &&
+                                        s.Elements.Cast<Element>().Any(e => e.Id == load.Id))
+                            .Select(s => s.Id)
+                            .ToList();
+                        foreach (ElementId systemId in existingSystems)
+                            doc.Delete(systemId);
 
                         // Создаём цепь от коннектора нагрузки и назначаем панель
                         ElectricalSystem system = ElectricalSystem.Create(loadConnector, ElectricalSystemType.Data);
