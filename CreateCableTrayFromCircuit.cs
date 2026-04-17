@@ -154,7 +154,7 @@ namespace СableSchedule
             public bool AllowElement(Element elem)
             {
                 return elem.Category != null &&
-                       elem.Category.Id.IntegerValue == (int)BuiltInCategory.OST_ElectricalEquipment;
+                       elem.Category.Id.Value == (int)BuiltInCategory.OST_ElectricalEquipment;
             }
 
             public bool AllowReference(Reference reference, XYZ position)
