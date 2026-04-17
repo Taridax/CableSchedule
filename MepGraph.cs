@@ -16,6 +16,10 @@ namespace СableSchedule
         // Допуск совмещения узлов: точки ближе этого расстояния считаются одним узлом (~6 мм)
         private const double NodeTolerance = 0.02;
 
+        // Шаг разбиения линейных элементов (лотков, коробов) на промежуточные узлы.
+        // ~300 мм — гарантирует что прибор в радиусе 1.5м всегда найдёт ближайший узел.
+        private const double SampleInterval = 1.0; // футы
+
         private readonly List<XYZ> _positions = new List<XYZ>();
         private readonly List<List<(int to, double weight, bool isExisting)>> _adj
             = new List<List<(int, double, bool)>>();
@@ -27,27 +31,73 @@ namespace СableSchedule
 
         /// <summary>
         /// Строит граф из выбранных MEP-элементов кабеленесущей сети.
-        /// Для каждого элемента добавляет узлы по коннекторам и рёбра между ними.
+        ///
+        /// Линейные элементы (CableTray, Conduit, Duct) разбиваются на промежуточные
+        /// узлы через каждые SampleInterval футов — это позволяет найти ближайший узел
+        /// даже если прибор стоит рядом с серединой длинного лотка, а не у его конца.
+        ///
+        /// Фитинги добавляются по коннекторам, как раньше.
         /// </summary>
         public void BuildFromElements(IList<Element> elements)
         {
             foreach (var elem in elements)
             {
-                var connectors = GetConnectors(elem);
-                if (connectors.Count == 0) continue;
-
-                var nodeIds = connectors.Select(c => AddOrGetNode(c.Origin)).ToList();
-
-                // Для каждой пары коннекторов одного элемента добавляем ребро.
-                // У линейного участка (CableTray, Conduit, Duct) всегда 2 коннектора.
-                // У фитингов (угол, тройник, крест) — 2, 3 или 4 коннектора.
-                for (int i = 0; i < nodeIds.Count; i++)
-                    for (int j = i + 1; j < nodeIds.Count; j++)
+                if (elem is MEPCurve)
+                {
+                    // Линейный элемент — разбиваем по геометрии кривой
+                    var locationCurve = (elem.Location as LocationCurve)?.Curve;
+                    if (locationCurve is Line line)
                     {
-                        double weight = _positions[nodeIds[i]].DistanceTo(_positions[nodeIds[j]]);
-                        AddEdge(nodeIds[i], nodeIds[j], weight, isExisting: true);
+                        double length = line.Length;
+                        int numSamples = Math.Max(2, (int)Math.Ceiling(length / SampleInterval) + 1);
+
+                        var sampleNodes = new List<int>();
+                        for (int s = 0; s < numSamples; s++)
+                        {
+                            // Нормализованный параметр от 0 до 1 вдоль линии
+                            double t = s / (double)(numSamples - 1);
+                            XYZ pt = line.Evaluate(t, normalized: true);
+                            sampleNodes.Add(AddOrGetNode(pt));
+                        }
+
+                        // Соединяем соседние точки вдоль лотка
+                        for (int s = 0; s < sampleNodes.Count - 1; s++)
+                        {
+                            double w = _positions[sampleNodes[s]].DistanceTo(_positions[sampleNodes[s + 1]]);
+                            AddEdge(sampleNodes[s], sampleNodes[s + 1], w, isExisting: true);
+                        }
                     }
+                    else
+                    {
+                        // Нелинейная кривая — используем только коннекторы
+                        AddConnectorEdges(elem);
+                    }
+                }
+                else
+                {
+                    // Фитинг — соединяем все коннекторы между собой
+                    AddConnectorEdges(elem);
+                }
             }
+        }
+
+        /// <summary>
+        /// Добавляет узлы и рёбра для элемента на основе его коннекторов.
+        /// Используется для фитингов и нелинейных кривых.
+        /// </summary>
+        private void AddConnectorEdges(Element elem)
+        {
+            var connectors = GetConnectors(elem);
+            if (connectors.Count == 0) return;
+
+            var nodeIds = connectors.Select(c => AddOrGetNode(c.Origin)).ToList();
+
+            for (int i = 0; i < nodeIds.Count; i++)
+                for (int j = i + 1; j < nodeIds.Count; j++)
+                {
+                    double weight = _positions[nodeIds[i]].DistanceTo(_positions[nodeIds[j]]);
+                    AddEdge(nodeIds[i], nodeIds[j], weight, isExisting: true);
+                }
         }
 
         /// <summary>
