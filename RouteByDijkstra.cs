@@ -1,7 +1,6 @@
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
-using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using System;
@@ -197,16 +196,29 @@ namespace СableSchedule
                 .FirstOrDefault();
         }
 
-        // Фильтр: только кабеленесущие элементы и их фитинги
+        // Фильтр: только кабеленесущие элементы и их фитинги.
+        // Линейные участки — типизированные классы (CableTray, Conduit, Duct).
+        // Фитинги в Revit API — это FamilyInstance, проверяем по категории.
         public class CableCarrierFilter : ISelectionFilter
         {
-            public bool AllowElement(Element elem) =>
-                elem is CableTray ||
-                elem is CableTrayFitting ||
-                elem is Conduit ||
-                elem is ConduitFitting ||
-                elem is Duct ||
-                elem is DuctFitting;
+            private static readonly HashSet<BuiltInCategory> _fittingCategories =
+                new HashSet<BuiltInCategory>
+                {
+                    BuiltInCategory.OST_CableTrayFitting,
+                    BuiltInCategory.OST_ConduitFitting,
+                    BuiltInCategory.OST_DuctFitting,
+                };
+
+            public bool AllowElement(Element elem)
+            {
+                if (elem is CableTray || elem is Conduit || elem is Duct)
+                    return true;
+
+                if (elem is FamilyInstance && elem.Category != null)
+                    return _fittingCategories.Contains((BuiltInCategory)elem.Category.Id.Value);
+
+                return false;
+            }
 
             public bool AllowReference(Reference reference, XYZ position) => true;
         }
