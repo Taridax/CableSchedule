@@ -17,17 +17,13 @@ namespace СableSchedule
     /// 1. Пользователь выбирает электрооборудование
     /// 2. Пользователь выбирает элементы кабеленесущей трассы (лотки, короба, воздуховоды)
     /// 3. Для каждой пары приборов из ElectricalSystem алгоритм ищет кратчайший путь
-    /// 4. Создаются участки кабеля (Conduit) от приборов до трассы («последняя миля»)
+    /// 4. По найденному пути создаётся Wire — формальный маршрут электрической цепи в Revit
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     public class RouteByDijkstra : IExternalCommand
     {
         // 1.5 метра в футах (внутренние единицы Revit: 1 фут = 304.8 мм)
         private const double ProximityRadius = 1.5 / 0.3048;
-
-        // Минимальная длина создаваемого участка кабеля (~30 мм).
-        // Отрезки короче этого значения Revit не принимает.
-        private const double MinSegmentLength = 0.1;
 
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
@@ -54,29 +50,9 @@ namespace СableSchedule
 
                 var carrierElements = carrierRefs.Select(r => doc.GetElement(r)).ToList();
 
-                // Шаг 3: Строим граф из выбранных кабеленесущих элементов.
-                // Узлы — коннекторы элементов, рёбра — сами элементы.
+                // Шаг 3: Строим граф из выбранных кабеленесущих элементов
                 var graph = new MepGraph();
                 graph.BuildFromElements(carrierElements);
-
-                // Шаг 4: Находим уровень для создания Conduit
-                Level level = GetNearestLevel(doc, carrierElements);
-                if (level == null)
-                {
-                    message = "Не найден уровень Revit";
-                    return Result.Failed;
-                }
-
-                // Шаг 5: Находим тип кабелепровода (Conduit) для «последней мили»
-                ConduitType conduitType = new FilteredElementCollector(doc)
-                    .OfClass(typeof(ConduitType))
-                    .Cast<ConduitType>()
-                    .FirstOrDefault();
-                if (conduitType == null)
-                {
-                    message = "В проекте нет ни одного типа Conduit";
-                    return Result.Failed;
-                }
 
                 int routed = 0;
                 int skipped = 0;
@@ -85,7 +61,6 @@ namespace СableSchedule
                 {
                     tx.Start();
 
-                    // Перебираем все выбранные приборы
                     foreach (var equipId in equipIds)
                     {
                         var equipment = doc.GetElement(equipId) as FamilyInstance;
@@ -107,7 +82,7 @@ namespace СableSchedule
                             XYZ equipPt = GetElementCenter(equipment, doc);
                             XYZ panelPt = GetElementCenter(panel, doc);
 
-                            // Запускаем Дейкстру: ищем кратчайший путь через трассу
+                            // Ищем кратчайший путь через кабеленесущую сеть
                             var path = DijkstraSolver.FindPath(graph, panelPt, equipPt, ProximityRadius);
 
                             if (path == null || path.Count < 2)
@@ -116,15 +91,24 @@ namespace СableSchedule
                                 continue;
                             }
 
-                            // Создаём участок «последней мили» от панели до точки входа в трассу
-                            TryCreateConduit(doc, conduitType.Id, level.Id,
-                                path[0], path[1], MinSegmentLength);
+                            try
+                            {
+                                // Переключаем режим маршрута цепи на "задан пользователем".
+                                // Без этого SetCircuitPath игнорируется — Revit
+                                // продолжает прокладывать маршрут автоматически.
+                                system.CircuitPathMode = ElectricalCircuitPathMode.UserDefined;
 
-                            // Создаём участок «последней мили» от точки выхода трассы до прибора
-                            TryCreateConduit(doc, conduitType.Id, level.Id,
-                                path[path.Count - 2], path[path.Count - 1], MinSegmentLength);
+                                // Задаём маршрут цепи по точкам пути Дейкстры.
+                                // Revit запишет этот путь в ElectricalSystem (OST_ElectricalCircuit)
+                                // и будет использовать его для расчёта длины кабеля и отображения.
+                                system.SetCircuitPath(path);
 
-                            routed++;
+                                routed++;
+                            }
+                            catch
+                            {
+                                skipped++;
+                            }
                         }
                     }
 
@@ -148,53 +132,12 @@ namespace СableSchedule
         }
 
         /// <summary>
-        /// Создаёт участок Conduit если его длина больше минимально допустимой.
-        /// </summary>
-        private static void TryCreateConduit(
-            Document doc, ElementId conduitTypeId, ElementId levelId,
-            XYZ from, XYZ to, double minLength)
-        {
-            if (from.DistanceTo(to) < minLength) return;
-            try
-            {
-                Conduit.Create(doc, conduitTypeId, from, to, levelId);
-            }
-            catch { }
-        }
-
-        /// <summary>
         /// Возвращает центр bounding box элемента.
         /// </summary>
         private static XYZ GetElementCenter(Element elem, Document doc)
         {
             var bbox = elem.get_BoundingBox(null) ?? elem.get_BoundingBox(doc.ActiveView);
             return bbox != null ? (bbox.Min + bbox.Max) / 2 : XYZ.Zero;
-        }
-
-        /// <summary>
-        /// Возвращает уровень, ближайший к средней высоте кабеленесущих элементов.
-        /// </summary>
-        private static Level GetNearestLevel(Document doc, IList<Element> carriers)
-        {
-            if (carriers.Count == 0)
-                return new FilteredElementCollector(doc)
-                    .OfClass(typeof(Level))
-                    .Cast<Level>()
-                    .OrderBy(l => l.Elevation)
-                    .FirstOrDefault();
-
-            double avgZ = carriers
-                .Select(e => e.get_BoundingBox(null))
-                .Where(b => b != null)
-                .Select(b => (b.Min.Z + b.Max.Z) / 2)
-                .DefaultIfEmpty(0)
-                .Average();
-
-            return new FilteredElementCollector(doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .OrderBy(l => Math.Abs(l.Elevation - avgZ))
-                .FirstOrDefault();
         }
 
         // Фильтр: только кабеленесущие элементы и их фитинги.
