@@ -96,7 +96,7 @@ namespace СableSchedule
                                 // Переключаем режим маршрута цепи на "задан пользователем".
                                 // Без этого SetCircuitPath игнорируется — Revit
                                 // продолжает прокладывать маршрут автоматически.
-                                system.CircuitPathMode = ElectricalCircuitPathMode.UserDefined;
+                                system.CircuitPathMode = ElectricalCircuitPathMode.Custom;
 
                                 // Задаём маршрут цепи по точкам пути Дейкстры.
                                 // Revit запишет этот путь в ElectricalSystem (OST_ElectricalCircuit)
