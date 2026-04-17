@@ -55,16 +55,19 @@ namespace СableSchedule
             // Очередь с приоритетом через SortedSet.
             // Элемент (расстояние, id узла); при равных расстояниях сортируем по id
             // чтобы обеспечить детерминированное поведение.
-            var queue = new SortedSet<(double d, int node)>(
+            // Item1 = расстояние, Item2 = id узла
+            var queue = new SortedSet<(double, int)>(
                 Comparer<(double, int)>.Create((a, b) =>
-                    a.d != b.d ? a.d.CompareTo(b.d) : a.node.CompareTo(b.node)));
+                    a.Item1 != b.Item1 ? a.Item1.CompareTo(b.Item1) : a.Item2.CompareTo(b.Item2)));
 
             queue.Add((0, sourceVirtual));
 
             while (queue.Count > 0)
             {
-                var (d, u) = queue.Min;
-                queue.Remove(queue.Min);
+                var min = queue.Min;
+                queue.Remove(min);
+                double d = min.Item1;
+                int u    = min.Item2;
 
                 if (d > dist[u]) continue; // устаревшая запись
                 if (u == targetVirtual) break; // нашли цель
