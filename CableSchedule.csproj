@@ -73,6 +73,9 @@
     <Compile Include="Application.cs" />
     <Compile Include="HeightInputDialog.cs" />
     <Compile Include="ConnectionByLine.cs" />
+    <Compile Include="DijkstraSolver.cs" />
+    <Compile Include="MepGraph.cs" />
+    <Compile Include="RouteByDijkstra.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="CreateCableTrayFromCircuit.cs" />
     <Compile Include="СhangeCategory.cs" />

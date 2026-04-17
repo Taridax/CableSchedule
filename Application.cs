@@ -46,6 +46,13 @@ namespace CableSchedule
                             LargeImage = new BitmapImage(new Uri(iconsDirectoryPath + "3.png")),
                             ToolTip = "Отисовка кабельных коробов по траектории цепей"
                         });
+
+                        panel.AddItem(new PushButtonData(nameof(RouteByDijkstra), "Проложить\nпо трассе",
+                            assemblyLocation, "СableSchedule.RouteByDijkstra")
+                        {
+                            LargeImage = new BitmapImage(new Uri(iconsDirectoryPath + "4.png")),
+                            ToolTip = "Прокладывает кабель по кабеленесущим системам (алгоритм Дейкстры)"
+                        });
                     }
             
 
