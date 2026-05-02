@@ -1,179 +1,154 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+<Project Sdk="Microsoft.NET.Sdk">
+
   <!-- ═══════════════════════════════════════════════════════
        Общие свойства проекта
   ═══════════════════════════════════════════════════════ -->
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{1D4A1FD7-DDE9-45A2-BF77-6D15C229A04D}</ProjectGuid>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
-    <RootNamespace>CableSchedule</RootNamespace>
     <AssemblyName>CableSchedule</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <RootNamespace>CableSchedule</RootNamespace>
+    <Platforms>x64</Platforms>
     <LangVersion>7.3</LangVersion>
-    <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
-    <TargetFrameworkProfile />
+    <Nullable>disable</Nullable>
+    <UseWPF>true</UseWPF>
+    <!-- По умолчанию (Debug / Release) — .NET 4.8, Revit 2024 -->
+    <TargetFramework>net48</TargetFramework>
   </PropertyGroup>
+
+  <!-- ═══════════════════════════════════════════════════════
+       Target Framework:
+         net48         — Revit 2019–2024
+         net8.0-windows — Revit 2025–2027
+  ═══════════════════════════════════════════════════════ -->
+  <PropertyGroup Condition="'$(Configuration)' == '2025' or
+                            '$(Configuration)' == '2026' or
+                            '$(Configuration)' == '2027'">
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Debug / Release — стандартные конфигурации (Revit 2024)
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
+    <DefineConstants>DEBUG;TRACE;REVIT_2024</DefineConstants>
+    <Optimize>false</Optimize>
+    <DebugType>full</DebugType>
+    <DebugSymbols>true</DebugSymbols>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-    <PlatformTarget>x64</PlatformTarget>
-  </PropertyGroup>
-  <!-- ═══════════════════════════════════════════════════════
-       Revit 2019  (.NET 4.7)
-  ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2019|AnyCPU'">
-    <OutputPath>bin\2019\</OutputPath>
-    <DefineConstants>TRACE;REVIT_2019</DefineConstants>
+    <DefineConstants>TRACE;REVIT_2024</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2019|x64'">
+
+  <!-- ═══════════════════════════════════════════════════════
+       Revit 2019  (.NET 4.8)
+  ═══════════════════════════════════════════════════════ -->
+  <PropertyGroup Condition="'$(Configuration)' == '2019'">
     <OutputPath>bin\x64\2019\</OutputPath>
     <DefineConstants>TRACE;REVIT_2019</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
   </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
-       Revit 2020  (.NET 4.7)
+       Revit 2020  (.NET 4.8)
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2020|AnyCPU'">
-    <OutputPath>bin\2020\</OutputPath>
-    <DefineConstants>TRACE;REVIT_2020</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2020|x64'">
+  <PropertyGroup Condition="'$(Configuration)' == '2020'">
     <OutputPath>bin\x64\2020\</OutputPath>
     <DefineConstants>TRACE;REVIT_2020</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
   </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Revit 2021  (.NET 4.8)
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2021|AnyCPU'">
-    <OutputPath>bin\2021\</OutputPath>
-    <DefineConstants>TRACE;REVIT_2021</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2021|x64'">
+  <PropertyGroup Condition="'$(Configuration)' == '2021'">
     <OutputPath>bin\x64\2021\</OutputPath>
     <DefineConstants>TRACE;REVIT_2021</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Revit 2022  (.NET 4.8)
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2022|AnyCPU'">
-    <OutputPath>bin\2022\</OutputPath>
-    <DefineConstants>TRACE;REVIT_2022</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2022|x64'">
+  <PropertyGroup Condition="'$(Configuration)' == '2022'">
     <OutputPath>bin\x64\2022\</OutputPath>
     <DefineConstants>TRACE;REVIT_2022</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Revit 2023  (.NET 4.8)
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2023|AnyCPU'">
-    <OutputPath>bin\2023\</OutputPath>
-    <DefineConstants>TRACE;REVIT_2023</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2023|x64'">
+  <PropertyGroup Condition="'$(Configuration)' == '2023'">
     <OutputPath>bin\x64\2023\</OutputPath>
     <DefineConstants>TRACE;REVIT_2023</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Revit 2024  (.NET 4.8)
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2024|AnyCPU'">
-    <OutputPath>bin\2024\</OutputPath>
-    <DefineConstants>TRACE;REVIT_2024</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == '2024|x64'">
+  <PropertyGroup Condition="'$(Configuration)' == '2024'">
     <OutputPath>bin\x64\2024\</OutputPath>
     <DefineConstants>TRACE;REVIT_2024</DefineConstants>
     <Optimize>true</Optimize>
     <DebugType>pdbonly</DebugType>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>7.3</LangVersion>
-    <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
+
+  <!-- ═══════════════════════════════════════════════════════
+       Revit 2025  (.NET 8)
+  ═══════════════════════════════════════════════════════ -->
+  <PropertyGroup Condition="'$(Configuration)' == '2025'">
+    <OutputPath>bin\x64\2025\</OutputPath>
+    <DefineConstants>TRACE;REVIT_2025</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <!-- ═══════════════════════════════════════════════════════
+       Revit 2026  (.NET 8)
+  ═══════════════════════════════════════════════════════ -->
+  <PropertyGroup Condition="'$(Configuration)' == '2026'">
+    <OutputPath>bin\x64\2026\</OutputPath>
+    <DefineConstants>TRACE;REVIT_2026</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <!-- ═══════════════════════════════════════════════════════
+       Revit 2027  (.NET 8)
+  ═══════════════════════════════════════════════════════ -->
+  <PropertyGroup Condition="'$(Configuration)' == '2027'">
+    <OutputPath>bin\x64\2027\</OutputPath>
+    <DefineConstants>TRACE;REVIT_2027</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Динамический путь к Revit API
-       $(Configuration) == год (2019-2024) → правильная папка.
-       Debug / Release по умолчанию используют Revit 2024.
+       $(Configuration) == год → правильная папка.
+       Debug / Release используют Revit 2024.
   ═══════════════════════════════════════════════════════ -->
   <PropertyGroup>
     <_RevitYear>2024</_RevitYear>
@@ -183,28 +158,14 @@
     <_RevitYear Condition="'$(Configuration)' == '2022'">2022</_RevitYear>
     <_RevitYear Condition="'$(Configuration)' == '2023'">2023</_RevitYear>
     <_RevitYear Condition="'$(Configuration)' == '2024'">2024</_RevitYear>
+    <_RevitYear Condition="'$(Configuration)' == '2025'">2025</_RevitYear>
+    <_RevitYear Condition="'$(Configuration)' == '2026'">2026</_RevitYear>
+    <_RevitYear Condition="'$(Configuration)' == '2027'">2027</_RevitYear>
     <RevitApiPath>C:\Program Files\Autodesk\Revit $(_RevitYear)\</RevitApiPath>
   </PropertyGroup>
-  <!-- ═══════════════════════════════════════════════════════
-       Стандартные ссылки .NET (одинаковы для всех версий)
-  ═══════════════════════════════════════════════════════ -->
-  <ItemGroup>
-    <Reference Include="PresentationCore" />
-    <Reference Include="PresentationFramework" />
-    <Reference Include="WindowsBase" />
-    <Reference Include="System" />
-    <Reference Include="System.Core" />
-    <Reference Include="System.Xml.Linq" />
-    <Reference Include="System.Data.DataSetExtensions" />
-    <Reference Include="Microsoft.CSharp" />
-    <Reference Include="System.Data" />
-    <Reference Include="System.Net.Http" />
-    <Reference Include="System.Xml" />
-  </ItemGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Revit API — динамически по конфигурации
-       RevitApiPath = C:\Program Files\Autodesk\Revit {год}\
-       Задаётся в PropertyGroup выше через _RevitYear.
   ═══════════════════════════════════════════════════════ -->
   <ItemGroup>
     <Reference Include="RevitAPI">
@@ -216,27 +177,11 @@
       <Private>False</Private>
     </Reference>
   </ItemGroup>
-  <!-- ═══════════════════════════════════════════════════════
-       Исходный код
-  ═══════════════════════════════════════════════════════ -->
-  <ItemGroup>
-    <Compile Include="Application.cs" />
-    <Compile Include="HeightInputDialog.cs" />
-    <Compile Include="ConnectionByLine.cs" />
-    <Compile Include="Dejkstra.cs" />
-    <Compile Include="DeleteCircuits.cs" />
-    <Compile Include="MakeCircuitJournal.cs" />
-    <Compile Include="OpenSettings.cs" />
-    <Compile Include="PluginSettings.cs" />
-    <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="RevitCompat.cs" />
-    <Compile Include="RouteByDijkstra.cs" />
-    <Compile Include="SettingsWindow.cs" />
-    <Compile Include="ShowCircuitRoute.cs" />
-    <Compile Include="СhangeCategory.cs" />
-  </ItemGroup>
+
   <!-- ═══════════════════════════════════════════════════════
        Иконки — встраиваются внутрь DLL
+       (SDK-style подхватывает .cs автоматически,
+        EmbeddedResource по-прежнему задаём явно)
   ═══════════════════════════════════════════════════════ -->
   <ItemGroup>
     <EmbeddedResource Include="icons\ChangeCategory.png" />
@@ -247,11 +192,6 @@
     <EmbeddedResource Include="icons\RouteByDijkstra.png" />
     <EmbeddedResource Include="icons\ShowCircuitRoute.png" />
   </ItemGroup>
-  <ItemGroup>
-    <None Include="packages.config" />
-  </ItemGroup>
-  <ItemGroup />
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 
   <!-- ═══════════════════════════════════════════════════════
        Генерация .addin файла после сборки
@@ -276,4 +216,5 @@
       Overwrite="true"
       Encoding="UTF-8" />
   </Target>
+
 </Project>
