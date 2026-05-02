@@ -14,6 +14,12 @@
     <UseWPF>true</UseWPF>
     <!-- По умолчанию (Debug / Release) — .NET 4.8, Revit 2024 -->
     <TargetFramework>net48</TargetFramework>
+    <!-- SDK-style автогенерирует AssemblyInfo.cs в obj\ — отключаем,
+         т.к. у нас уже есть Properties\AssemblyInfo.cs -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- Подавляем предупреждение о том что имя конфигурации (2025, 2026, 2027)
+         не является валидным C# идентификатором для #define -->
+    <MSBuildWarningsAsMessages>MSB3052;MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
 
   <!-- ═══════════════════════════════════════════════════════
