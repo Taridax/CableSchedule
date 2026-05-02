@@ -33,7 +33,6 @@ namespace СableSchedule
             this.mult = mult;
         }
 
-        [Obsolete]
         private double GetWeigth(Vertex fromVertex, Vertex toVertex)
         {
             XYZ c1 = fromVertex.coordinateXYZ;
@@ -386,7 +385,7 @@ namespace СableSchedule
             public XYZ coordinateXYZ;
             public Element parentElement;
             public Vertex previousVertex;
-            public bool isVisited;
+            public bool isVisited = false;
 
             public Vertex()
             {

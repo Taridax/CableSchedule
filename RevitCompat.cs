@@ -119,11 +119,21 @@ namespace СableSchedule
 
         /// <summary>
         /// Числовой идентификатор категории элемента для сравнения с (int)BuiltInCategory.
-        /// IntegerValue завёрнут в #pragma, чтобы CS0618 не появлялся в остальных файлах.
+        ///
+        /// Revit 2019–2024: ElementId.IntegerValue (в 2021–2024 помечен устаревшим, но существует).
+        /// Revit 2025+:     IntegerValue удалён — используем ElementId.Value (long → int).
         /// </summary>
+        public static int GetCategoryId(Element elem)
+        {
+            var id = elem?.Category?.Id;
+            if (id == null) return int.MinValue;
+#if REVIT_2025 || REVIT_2026 || REVIT_2027
+            return (int)id.Value;
+#else
 #pragma warning disable CS0618
-        public static int GetCategoryId(Element elem) =>
-            elem?.Category?.Id?.IntegerValue ?? int.MinValue;
+            return id.IntegerValue;
 #pragma warning restore CS0618
+#endif
+        }
     }
 }
