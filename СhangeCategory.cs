@@ -104,7 +104,7 @@ namespace СableSchedule
             BuiltInCategory newBuiltInCategory = BuiltInCategory.OST_ElectricalEquipment;
             panelTypeParameter.Set((int)PartType.OtherPanel);
 
-            Category newCategory = Category.GetCategory(familyDoc, new ElementId((long)newBuiltInCategory));
+            Category newCategory = Category.GetCategory(familyDoc, new ElementId((int)newBuiltInCategory));
             if (newCategory == null)
             {
                 TaskDialog.Show("Ошибка", "Новая категория не найдена в документе семейства.");

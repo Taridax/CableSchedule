@@ -37,6 +37,52 @@ namespace СableSchedule
                 CurveElement selectedCurveElement = doc.GetElement(pickedRef) as CurveElement;
                 if (selectedCurveElement == null) return Result.Failed;
 
+                // Шаг 2а. Проверяем что выбранный отрезок является началом цепи,
+                // а не серединой. Для этого смотрим у какого конца нет соединения.
+                //
+                // Возможные ситуации:
+                //   endpoint 0 свободен, endpoint 1 подключён → направление верное, идём дальше
+                //   endpoint 1 свободен, endpoint 0 подключён → разворачиваем отрезок
+                //   оба конца свободны                        → одиночный отрезок, ок
+                //   оба конца подключены                      → это середина цепи, ошибка
+                {
+                    bool end0Connected = selectedCurveElement.GetAdjoinedCurveElements(0).Count > 0;
+                    bool end1Connected = selectedCurveElement.GetAdjoinedCurveElements(1).Count > 0;
+
+                    if (end0Connected && end1Connected)
+                    {
+                        TaskDialog.Show("Неправильный отрезок",
+                            "Оба конца выбранного отрезка подключены к другим отрезкам.\n\n" +
+                            "Выберите первый отрезок цепи — тот у которого один конец свободен.");
+                        return Result.Cancelled;
+                    }
+
+                    if (!end0Connected && end1Connected)
+                    {
+                        // Свободный конец уже index 0 — направление верное, ничего не делаем
+                    }
+                    else if (end0Connected && !end1Connected)
+                    {
+                        // Свободный конец имеет index 1 — разворачиваем отрезок
+                        // чтобы свободный конец стал index 0 (началом цепи)
+                        using (Transaction tx = new Transaction(doc, "Переориентация начального отрезка"))
+                        {
+                            tx.Start();
+                            Curve reversed = selectedCurveElement.GeometryCurve.CreateReversed();
+                            CurveElement newCurve;
+                            if (selectedCurveElement is DetailCurve)
+                                newCurve = doc.Create.NewDetailCurve(doc.ActiveView, reversed);
+                            else
+                                newCurve = doc.FamilyCreate.NewModelCurve(
+                                    reversed, selectedCurveElement.SketchPlane);
+                            doc.Delete(selectedCurveElement.Id);
+                            selectedCurveElement = newCurve;
+                            tx.Commit();
+                        }
+                    }
+                    // Если оба конца свободны — одиночный отрезок, направление оставляем как есть
+                }
+
                 // Шаг 3. Строим цепочку связанных отрезков (chainCurves).
                 // Начинаем с выбранного отрезка и идём вперёд, пока есть
                 // соединённые смежные кривые, которые ещё не посещали.
@@ -123,41 +169,45 @@ namespace СableSchedule
                     cumDist += curveElem.GeometryCurve.Length;
                 }
 
-                // Шаг 6. Для каждого прибора определяем его позицию вдоль цепи.
-                // Проецируем центр bounding box прибора на каждый отрезок цепи
-                // и берём отрезок с минимальным перпендикулярным расстоянием.
-                // Итоговая позиция = накопленное расстояние до отрезка +
-                // расстояние от начала отрезка до точки проекции.
+                // Шаг 6. Для каждого прибора проверяем пересечение цепи с его BBox
+                // методом слоёв (Slab method), затем определяем позицию вдоль цепи.
+                // Приборы у которых ни один сегмент цепи не проходит через BBox — игнорируются.
                 var devicePositions = new List<(ElementId equipmentId, double chainDist)>();
                 foreach (ElementId equipmentId in equipmentIds)
                 {
                     Element elem = doc.GetElement(equipmentId);
+                    // BBox в активном виде включает аннотацию прибора
                     BoundingBoxXYZ bbox = elem.get_BoundingBox(doc.ActiveView);
                     if (bbox == null) continue;
 
-                    XYZ center = (bbox.Min + bbox.Max) / 2;
-
-                    double bestPerpDist = double.MaxValue;
+                    bool intersects = false;
                     double bestChainDist = 0;
 
                     foreach (var (curve, startDist) in segmentStarts)
                     {
-                        // Приводим центр к плоскости цепи (Z отрезка),
-                        // чтобы проекция работала корректно в плане
-                        XYZ centerFlat = new XYZ(center.X, center.Y, curve.GetEndPoint(0).Z);
-                        try
+                        XYZ p = curve.GetEndPoint(0);
+                        XYZ q = curve.GetEndPoint(1);
+
+                        if (SegmentIntersectsBBox(p, q, bbox))
                         {
-                            IntersectionResult proj = curve.Project(centerFlat);
-                            if (proj.Distance < bestPerpDist)
+                            // Сегмент пересекает BBox — определяем позицию прибора
+                            // вдоль цепи как проекцию центра BBox на этот сегмент
+                            XYZ center = (bbox.Min + bbox.Max) / 2;
+                            XYZ centerFlat = new XYZ(center.X, center.Y, p.Z);
+                            try
                             {
-                                bestPerpDist = proj.Distance;
-                                bestChainDist = startDist + curve.GetEndPoint(0).DistanceTo(proj.XYZPoint);
+                                IntersectionResult proj = curve.Project(centerFlat);
+                                bestChainDist = startDist + p.DistanceTo(proj.XYZPoint);
                             }
+                            catch { bestChainDist = startDist; }
+                            intersects = true;
+                            break;
                         }
-                        catch { }
                     }
 
-                    devicePositions.Add((elem.Id, bestChainDist));
+                    // Добавляем прибор только если линия реально пересекла его BBox
+                    if (intersects)
+                        devicePositions.Add((elem.Id, bestChainDist));
                 }
 
                 // Шаг 7. Сортируем приборы по позиции вдоль цепи —
@@ -245,6 +295,81 @@ namespace СableSchedule
             }
         }
 
+        // ── Метод слоёв (Slab method) ────────────────────────────────────────────────
+        //
+        // Проверяет пересекает ли отрезок P→Q прямоугольник BBox в плане (XY).
+        //
+        // Идея: BBox — это пересечение двух «слоёв»:
+        //   слой X: полоса между minX и maxX
+        //   слой Y: полоса между minY и maxY
+        //
+        // Отрезок задаётся параметрически: point(t) = P + t*(Q-P), где t ∈ [0, 1].
+        //   t=0 → точка P (начало отрезка)
+        //   t=1 → точка Q (конец отрезка)
+        //
+        // Для каждого слоя находим интервал t в котором отрезок находится внутри слоя:
+        //   tEnter = момент входа в слой
+        //   tExit  = момент выхода из слоя
+        //
+        // Пересечение с BBox есть если интервалы обоих слоёв перекрываются
+        // и это перекрытие попадает в [0, 1] (то есть на сам отрезок, не на продолжение).
+        //
+        private static bool SegmentIntersectsBBox(XYZ p, XYZ q, BoundingBoxXYZ bbox)
+        {
+            double minX = Math.Min(bbox.Min.X, bbox.Max.X);
+            double maxX = Math.Max(bbox.Min.X, bbox.Max.X);
+            double minY = Math.Min(bbox.Min.Y, bbox.Max.Y);
+            double maxY = Math.Max(bbox.Min.Y, bbox.Max.Y);
+
+            // tEnter — последний момент входа во все слои одновременно
+            // tExit  — первый момент выхода из любого слоя
+            // Пересечение есть пока tEnter <= tExit
+            double tEnter = 0.0;
+            double tExit  = 1.0;
+
+            // --- Слой X ---
+            double dX = q.X - p.X;
+            if (Math.Abs(dX) < 1e-9)
+            {
+                // Отрезок параллелен оси Y — проверяем просто попадает ли X в диапазон
+                if (p.X < minX || p.X > maxX) return false;
+                // Иначе слой X покрывается полностью, t не ограничивается
+            }
+            else
+            {
+                // Находим t для левой и правой границы слоя X:
+                // point(t).X = minX  →  t = (minX - P.X) / (Q.X - P.X)
+                double t1 = (minX - p.X) / dX;
+                double t2 = (maxX - p.X) / dX;
+                // t1 должен быть входом (меньшее), t2 — выходом (большее)
+                if (t1 > t2) { double tmp = t1; t1 = t2; t2 = tmp; }
+                tEnter = Math.Max(tEnter, t1);
+                tExit  = Math.Min(tExit,  t2);
+                if (tEnter > tExit) return false; // слои уже не пересекаются
+            }
+
+            // --- Слой Y ---
+            double dY = q.Y - p.Y;
+            if (Math.Abs(dY) < 1e-9)
+            {
+                // Отрезок параллелен оси X — проверяем просто попадает ли Y в диапазон
+                if (p.Y < minY || p.Y > maxY) return false;
+            }
+            else
+            {
+                // Находим t для нижней и верхней границы слоя Y
+                double t1 = (minY - p.Y) / dY;
+                double t2 = (maxY - p.Y) / dY;
+                if (t1 > t2) { double tmp = t1; t1 = t2; t2 = tmp; }
+                tEnter = Math.Max(tEnter, t1);
+                tExit  = Math.Min(tExit,  t2);
+                if (tEnter > tExit) return false; // слои не пересекаются
+            }
+
+            // Оба слоя перекрываются и перекрытие попадает на отрезок [0, 1]
+            return true;
+        }
+
         // Фильтр выбора: только Detail Line и Model Line
         public class CurveElementSelectionFilter : ISelectionFilter
         {
@@ -256,7 +381,7 @@ namespace СableSchedule
         private class ElectricalEquipmentSelectionFilter : ISelectionFilter
         {
             public bool AllowElement(Element elem) =>
-                elem.Category?.Id.Value == (int)BuiltInCategory.OST_ElectricalEquipment && !elem.Document.IsLinked;
+                RevitCompat.GetCategoryId(elem) == (int)BuiltInCategory.OST_ElectricalEquipment && !elem.Document.IsLinked;
             public bool AllowReference(Reference reference, XYZ position) => true;
         }
     }

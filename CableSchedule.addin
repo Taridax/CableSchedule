@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>CableScheduleApp</Name>
+    <Assembly>CableSchedule\CableSchedule.dll</Assembly>
+    <ClientId>5d123132-a3d4-433f-928b-9b743e918a7c</ClientId>
+    <FullClassName>CableSchedule.CableScheduleApp</FullClassName>
+    <VendorId>ADSK</VendorId>
+    <VendorDescription>для связи с автором плагина используйте телеграм @username_nameless</VendorDescription>
+  </AddIn>
+</RevitAddIns>
