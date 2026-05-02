@@ -27,9 +27,7 @@
          net48         — Revit 2019–2024
          net8.0-windows — Revit 2025–2027
   ═══════════════════════════════════════════════════════ -->
-  <PropertyGroup Condition="'$(Configuration)' == '2025' or
-                            '$(Configuration)' == '2026' or
-                            '$(Configuration)' == '2027'">
+  <PropertyGroup Condition="'$(Configuration)' == '2025' or&#xD;&#xA;                            '$(Configuration)' == '2026' or&#xD;&#xA;                            '$(Configuration)' == '2027'">
     <TargetFramework>net8.0-windows</TargetFramework>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
@@ -174,16 +172,6 @@
   <!-- ═══════════════════════════════════════════════════════
        Revit API — динамически по конфигурации
   ═══════════════════════════════════════════════════════ -->
-  <ItemGroup>
-    <Reference Include="RevitAPI">
-      <HintPath>$(RevitApiPath)RevitAPI.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-    <Reference Include="RevitAPIUI">
-      <HintPath>$(RevitApiPath)RevitAPIUI.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
-  </ItemGroup>
 
   <!-- ═══════════════════════════════════════════════════════
        Иконки — встраиваются внутрь DLL
@@ -198,6 +186,16 @@
     <EmbeddedResource Include="icons\OpenSettings.png" />
     <EmbeddedResource Include="icons\RouteByDijkstra.png" />
     <EmbeddedResource Include="icons\ShowCircuitRoute.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="RevitAPI">
+      <HintPath>..\..\..\..\..\Program Files\Autodesk\Revit 2025\RevitAPI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="RevitAPIUI">
+      <HintPath>..\..\..\..\..\Program Files\Autodesk\Revit 2025\RevitAPIUI.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
 
   <!-- ═══════════════════════════════════════════════════════
@@ -217,11 +215,7 @@
       <AddinLines Include="  &lt;/AddIn&gt;" />
       <AddinLines Include="&lt;/RevitAddIns&gt;" />
     </ItemGroup>
-    <WriteLinesToFile
-      File="$(OutputPath)$(MSBuildProjectName).addin"
-      Lines="@(AddinLines)"
-      Overwrite="true"
-      Encoding="UTF-8" />
+    <WriteLinesToFile File="$(OutputPath)$(MSBuildProjectName).addin" Lines="@(AddinLines)" Overwrite="true" Encoding="UTF-8" />
   </Target>
 
 </Project>
